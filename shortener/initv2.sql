@@ -1,0 +1,1 @@
+ALTER TABLE short_urls ALTER COLUMN code DROP NOT NULL;
