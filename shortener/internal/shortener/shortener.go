@@ -83,46 +83,43 @@ func (s *Shortener) Shorten(ctx context.Context, body io.Reader) (*ShorteningRes
 		}, nil
 	}
 
-	for i := 0; i < s.collisionRetries; i++ {
-		shortCode, err := generateShortCode(s.shortCodeLength)
-		if err != nil {
-			return nil, err
-		}
-
-		inserted, err := s.repository.Save(ctx, *longURL, shortCode)
-		if err != nil {
-			return nil, err
-		}
-
-		if !inserted {
-			// ON CONFLICT on long_url fired — another request inserted this URL
-			// concurrently. Re-query to get the existing code.
-			code, found, err := s.repository.FindByURL(ctx, *longURL)
-			if err != nil {
-				return nil, err
-			}
-			if found {
-				return &ShorteningResponse{
-					ShortCode:   *code,
-					ShortURL:    s.baseUrl + "/" + *code,
-					OriginalURL: *longURL,
-				}, nil
-			}
-			return nil, errors.New("unexpected state: URL not found after conflict")
-		}
-
-		// Write-through cache
-		if s.cache != nil {
-			s.cache.Set(ctx, shortCode, *longURL)
-		}
-
-		return &ShorteningResponse{
-			ShortCode:   shortCode,
-			ShortURL:    s.baseUrl + "/" + shortCode,
-			OriginalURL: *longURL,
-		}, nil
+	shortCode, err := generateShortCode(s.shortCodeLength)
+	if err != nil {
+		return nil, err
 	}
 
+	inserted, err := s.repository.Save(ctx, *longURL, shortCode)
+	if err != nil {
+		return nil, err
+	}
+
+	if !inserted {
+		// ON CONFLICT on long_url fired — another request inserted this URL
+		// concurrently. Re-query to get the existing code.
+		code, found, err := s.repository.FindByURL(ctx, *longURL)
+		if err != nil {
+			return nil, err
+		}
+		if found {
+			return &ShorteningResponse{
+				ShortCode:   *code,
+				ShortURL:    s.baseUrl + "/" + *code,
+				OriginalURL: *longURL,
+			}, nil
+		}
+		return nil, errors.New("unexpected state: URL not found after conflict")
+	}
+
+	// Write-through cache
+	if s.cache != nil {
+		s.cache.Set(ctx, shortCode, *longURL)
+	}
+
+	return &ShorteningResponse{
+		ShortCode:   shortCode,
+		ShortURL:    s.baseUrl + "/" + shortCode,
+		OriginalURL: *longURL,
+	}, nil
 	return nil, errors.New("max retries exceeded")
 }
 
